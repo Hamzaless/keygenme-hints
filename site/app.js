@@ -30,7 +30,6 @@ function render() {
   document.documentElement.lang = language;
   document.querySelectorAll("[data-i18n]").forEach(node => {
     const value = t(node.dataset.i18n);
-    if (node.tagName === "H1") node.style.whiteSpace = "pre-line";
     node.textContent = value;
   });
   document.querySelectorAll("[data-language]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.language === language)));
@@ -42,11 +41,9 @@ function render() {
     const article = element("article","challenge");
     const head = element("div","challenge-header");
     const top = element("div","challenge-top");
-    const symbol = element("span","symbol",challenge.symbol);
-    symbol.setAttribute("aria-hidden","true");
     const difficulty = element("div","difficulty",t("difficulty"));
     difficulty.append(element("strong","",challenge.difficulty+"/10"));
-    top.append(symbol,difficulty);
+    top.append(difficulty);
     const meter = element("div","meter");
     meter.setAttribute("aria-hidden","true");
     for(let i=0;i<10;i++) meter.append(element("i",i<challenge.difficulty?"filled":""));
@@ -57,11 +54,12 @@ function render() {
     const clock = element("p","countdown",challenge.hints.length===10?t("all"):next?.date?"":t("unscheduled"));
     if(next?.date) clock.dataset.countdown=next.date;
     release.append(releaseRow,clock);
-    head.append(top,element("h3","",challenge.name),meter,release);
+    head.append(element("h2","",challenge.name),top,meter,release);
     const hintsHeader = element("div","hints-header");
     hintsHeader.append(element("span","",t("hints")),element("span","",challenge.hints.length+" / 10"));
-    article.append(head,hintsHeader);
-    if(!challenge.hints.length) article.append(element("div","empty-state",t("empty")));
+    const pane = element("div","hints-pane");
+    pane.append(hintsHeader);
+    if(!challenge.hints.length) pane.append(element("div","empty-state",t("empty")));
     const list = element("ol","hint-list");
     for (let i=1;i<=10;i++) {
       const hint = challenge.hints.find(h=>h.number===i);
@@ -84,7 +82,8 @@ function render() {
       }
       list.append(li);
     }
-    article.append(list);
+    pane.append(list);
+    article.append(head,pane);
     grid.append(article);
   });
   updateCountdowns();
