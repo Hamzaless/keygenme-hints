@@ -30,7 +30,7 @@ class PublicationTests(unittest.TestCase):
             root = Path(directory)
             site = root / "site"
             site.mkdir()
-            for name in ("index.html", "styles.css", "app.js", "visuals.js"):
+            for name in ("index.html", "styles.css", "app.js", "visuals.js", "links.json"):
                 (site / name).write_text("public asset")
             (site / "unlisted.txt").write_text("UNLISTED_PRIVATE")
             fake_secrets = {}
@@ -41,7 +41,7 @@ class PublicationTests(unittest.TestCase):
             with patch.object(build, "ROOT", root), patch.object(build, "TODAY", date(2026, 12, 22)), patch.dict(os.environ, fake_secrets, clear=True):
                 build.main()
             files = {p.name for p in (root / "dist").iterdir()}
-            self.assertEqual(files, {"index.html", "styles.css", "app.js", "visuals.js", "hints.json"})
+            self.assertEqual(files, {"index.html", "styles.css", "app.js", "visuals.js", "links.json", "hints.json"})
             output = (root / "dist" / "hints.json").read_text()
             self.assertNotIn("FUTURE_", output)
             self.assertNotIn("UNLISTED_PRIVATE", output)

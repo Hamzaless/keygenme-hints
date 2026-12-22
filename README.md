@@ -51,3 +51,7 @@ Scheduled workflows may be delayed by GitHub or disabled after prolonged reposit
 python3 build.py
 python3 -m http.server --directory dist 8000
 ```
+
+## Download and VirusTotal links
+
+Edit `site/links.json` on the main branch. Each challenge has `download` and `virustotal` fields. Use an HTTPS URL, or `null` to disable the corresponding button. These links are public and must not contain private credentials. Saving the file triggers a new Pages deployment.

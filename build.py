@@ -58,7 +58,7 @@ def main():
     if dist.exists():
         shutil.rmtree(dist)
     dist.mkdir()
-    for name in ("index.html", "styles.css", "app.js", "visuals.js"):
+    for name in ("index.html", "styles.css", "app.js", "visuals.js", "links.json"):
         shutil.copyfile(ROOT / "site" / name, dist / name)
     (dist / "hints.json").write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
 
