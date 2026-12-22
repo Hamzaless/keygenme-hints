@@ -87,6 +87,7 @@ function render() {
     grid.append(article);
   });
   updateCountdowns();
+  setTimeout(() => grid.classList.add("loaded"), 800);
 }
 document.querySelectorAll("[data-language]").forEach(button => button.addEventListener("click", () => {
   language = button.dataset.language;
