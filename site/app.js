@@ -51,7 +51,7 @@ function render() {
   document.querySelector("#archive-meter i").style.width = (challenges.reduce((sum,c)=>sum+c.hints.length,0)/30*100)+"%";
   challenges.forEach((challenge,index) => {
     const article = element("article","challenge");
-    article.dataset.theme = ["violet","cyan","rose"][index] || "violet";
+    article.dataset.theme = ["violet","indigo","lilac"][index] || "violet";
     const head = element("div","challenge-header");
     const art = element("div","challenge-art");
     art.setAttribute("aria-hidden","true");
