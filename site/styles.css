@@ -237,3 +237,21 @@ h1 .hero-title{animation-duration:16s}
 .action{transition:background .45s,color .45s,border-color .45s,box-shadow .55s,transform .55s}
 .action:not([aria-disabled=true]):hover{transform:translateY(-1px)}
 @media(prefers-reduced-motion:reduce){.challenge:hover,.challenge:focus-within,.action:not([aria-disabled=true]):hover{transform:none!important}}
+#field{background:radial-gradient(ellipse at 50% 22%,#211331,#100b1b 49%,#08050e 85%);image-rendering:auto}
+#liquid[hidden]{display:none}
+.aurora i{width:46vw;height:46vw;min-width:330px;min-height:330px;filter:none;background-image:radial-gradient(ellipse,rgba(164,81,206,.33),rgba(96,60,170,.12) 40%,transparent 70%);mix-blend-mode:normal;opacity:.52;will-change:transform}
+.aurora i:first-child{background:radial-gradient(ellipse,#692fbf45,transparent 70%);top:-29%;left:4%}
+.aurora i:nth-child(2){background:radial-gradient(ellipse,#7c55c53a,transparent 70%);right:-23%}
+.aurora i:nth-child(3){background:radial-gradient(ellipse,#a451ce34,transparent 70%);bottom:-38%}
+.hero-fallback{inset:0 0 0 36%;background:radial-gradient(ellipse at 66% 50%,#42246266,transparent 65%)}
+.hero-fallback div{filter:none;will-change:transform;opacity:.88;mask:radial-gradient(ellipse,transparent 43%,#000 46% 66%,transparent 70%);box-shadow:none}
+.hero-fallback div:nth-child(2){opacity:.56}
+.hero-fallback div:nth-child(3){opacity:.46}
+.hero-orbit i{box-shadow:none}
+.hero-sweep{box-shadow:none;background:linear-gradient(90deg,transparent,#a967ff60,#bb9cff55,transparent)}
+.masthead:after{opacity:.35}
+.challenge-art{contain:layout paint}
+.meter i.filled,.countdown,.brand-mark i{animation:none}
+.release-pane:after{animation:none;opacity:.035}
+@media(max-width:730px){.hero-fallback{inset:0 0 0 17%;opacity:.65}.aurora i{min-width:180px;min-height:180px}}
+@media(prefers-reduced-motion:reduce){.aurora i,.hero-fallback div{will-change:auto}}

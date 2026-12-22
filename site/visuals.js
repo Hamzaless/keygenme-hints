@@ -3,73 +3,20 @@
   const field=document.getElementById("field");
   const fx=field.getContext("2d");
   const liquid=document.getElementById("liquid");
-  const gl=liquid.getContext("webgl",{alpha:false,antialias:false,preserveDrawingBuffer:false});
-  let shader=null,uniforms=null,fw=0,fh=0,px=0,py=0,last=0,frame=0,playing=false,arts=[];
-  const dust=Array.from({length:180},()=>[Math.random(),Math.random(),Math.random(),Math.random()]);
-  const streaks=Array.from({length:32},()=>[Math.random(),Math.random(),Math.random(),Math.random()]);
+  let fw=0,fh=0,px=0,py=0,last=0,lastField=-Infinity,frame=0,playing=false,arts=[],observer=null;
+  const dust=Array.from({length:65},()=>[Math.random(),Math.random(),Math.random(),Math.random()]);
+  const streaks=Array.from({length:9},()=>[Math.random(),Math.random(),Math.random(),Math.random()]);
   const palettes=[[189,139,255],[166,158,244],[212,176,255]];
   const rgba=(p,a)=>"rgba("+p.join(",")+","+Math.max(0,Math.min(1,a))+")";
-  const vs="attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
-  const fs=`precision highp float;
-uniform vec2 res;
-uniform float time;
-uniform vec2 mouse;
-mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
-float surface(vec3 p){
- p.xy=rot(.35+time*.13+mouse.x*.24)*p.xy;
- p.xz=rot(.28+time*.21+mouse.y*.21)*p.xz;
- float a=atan(p.y,p.x),r=length(p.xy);
- float wave=.15*sin(3.*a+time*1.2)+.07*sin(6.*a-time*.9);
- float z=p.z+.22*cos(3.*a-time*.75);
- vec2 q=vec2(r-1.05-wave,z);
- float tube=.36+.085*sin(a*5.+time)+.075*cos(a*2.-time*1.4);
- return length(q)-tube+.025*sin(p.x*14.+p.z*7.)*cos(p.y*12.+time);
-}
-vec3 normal(vec3 p){vec2 e=vec2(.002,0.);return normalize(vec3(surface(p+e.xyy)-surface(p-e.xyy),surface(p+e.yxy)-surface(p-e.yxy),surface(p+e.yyx)-surface(p-e.yyx)));}
-float sq(float v){return v*v;}
-vec3 environment(vec3 r){
- vec3 v=vec3(.08,.022,.19)+vec3(.16,.055,.28)*max(0.,r.y);
- v+=vec3(.72,.37,1.)*1.62*exp(-sq((r.y+.12+sin(r.x*3.)*.10)*8.));
- v+=vec3(.39,.32,.92)*1.35*exp(-sq((r.x-.64)*5.))*smoothstep(-.55,.22,r.y);
- v+=vec3(.79,.45,1.)*1.53*exp(-sq((r.z+.50)*6.))*smoothstep(-.75,.65,r.x);
- v+=vec3(.82,.71,1.)*.62*pow(.5+.5*sin(13.*r.x+7.*r.y),18.);
- return v;
-}
-void main(){
- vec2 uv=(gl_FragCoord.xy-res*.5)/res.y;
- uv.x-=res.x/res.y*.06;
- vec3 ro=vec3(0.,0.,4.4),rd=normalize(vec3(uv, -1.62));
- float travel=0.,d;vec3 p;bool hit=false;
- for(int i=0;i<64;i++){p=ro+rd*travel;d=surface(p);if(d<.002){hit=true;break;}travel+=max(.006,d*.64);if(travel>7.)break;}
- float halo=exp(-length(uv)*2.0);
- vec3 col=vec3(.025,.007,.055)+vec3(.17,.055,.28)*halo;
- float ribbon=exp(-abs(uv.y+.18*sin(uv.x*4.+time*.42))*10.);
- col+=vec3(.06,.013,.12)*ribbon;
- if(hit){
-   vec3 n=normal(p),r=reflect(rd,n);
-   vec3 light=environment(r);
-   float fresnel=pow(1.-max(0.,dot(n,-rd)),3.);
-   float spec=pow(max(0.,dot(reflect(normalize(vec3(-.4,-.6,-1.)),n),-rd)),30.);
-   col=vec3(.025,.008,.045)+light*.87+vec3(.55,.37,.96)*fresnel*.65+vec3(.9,.86,1.)*spec*.85;
-   col*=.88+.12*sin(p.x*9.+p.y*5.+time*.7);
-   col=pow(max(col,vec3(0.)),vec3(.85));
- }
- float scan=.015*sin(gl_FragCoord.y*1.8+time*2.);
- float vignette=1.-.36*smoothstep(.55,1.5,length(uv));
- gl_FragColor=vec4(clamp(col*vignette+scan,0.,1.),1.);
-}`;
-  function initGL(){
-    if(!gl)return;
-    try{
-      function compile(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error();return s}
-      shader=gl.createProgram();gl.attachShader(shader,compile(gl.VERTEX_SHADER,vs));gl.attachShader(shader,compile(gl.FRAGMENT_SHADER,fs));gl.linkProgram(shader);
-      if(!gl.getProgramParameter(shader,gl.LINK_STATUS))throw new Error();
-      gl.useProgram(shader);
-      const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
-      const loc=gl.getAttribLocation(shader,"p");gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
-      uniforms=["res","time","mouse"].map(n=>gl.getUniformLocation(shader,n));liquid.classList.add("ready");
-    }catch{shader=null;liquid.classList.remove("ready")}
-  }
+  const visible=new WeakSet();
+  const supportsObserver=typeof IntersectionObserver==="function";
+  if(supportsObserver)observer=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(entry.isIntersecting)visible.add(entry.target);
+      else visible.delete(entry.target);
+    }
+  },{rootMargin:"110px"});
+  liquid.hidden=true;
   function dimensions(canvas,ctx,ratio=1){
     const w=canvas.clientWidth,h=canvas.clientHeight;
     const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio));
@@ -85,7 +32,7 @@ void main(){
     return {p,e};
   }
   function sphere(){
-    const p=[],e=[],rings=12,slices=27;
+    const p=[],e=[],rings=9,slices=20;
     for(let y=0;y<=rings;y++)for(let x=0;x<slices;x++){
       const theta=y*Math.PI/rings,phi=x*Math.PI*2/slices;
       const r=1+.10*Math.cos(6*phi)*Math.sin(theta*5);
@@ -97,14 +44,20 @@ void main(){
   }
   const outer=cube(.92),inner=cube(.52),core=sphere();
   function refreshArts(){
+    if(observer)observer.disconnect();
     arts=[...document.querySelectorAll(".challenge-art canvas")].map(canvas=>({canvas,ctx:canvas.getContext("2d"),shape:Number(canvas.dataset.shape)})).filter(a=>a.ctx);
+    for(const art of arts)if(observer)observer.observe(art.canvas);
     resize();
   }
   function resize(){
-    if(fx){const size=dimensions(field,fx,Math.min(devicePixelRatio,1.4));fw=size.w;fh=size.h}
-    if(gl&&shader){const ratio=Math.min(1,720/Math.max(1,liquid.clientWidth));dimensions(liquid,null,ratio);gl.viewport(0,0,liquid.width,liquid.height)}
-    for(const art of arts){const size=dimensions(art.canvas,art.ctx,Math.min(devicePixelRatio,1.6));art.w=size.w;art.h=size.h}
-    if(reduced.matches)draw(0);
+    if(fx){const size=dimensions(field,fx,.55);fw=size.w;fh=size.h}
+    for(const art of arts){
+      const size=dimensions(art.canvas,art.ctx,Math.min(devicePixelRatio||1,1));
+      art.w=size.w;art.h=size.h;
+      drawArt(art,reduced.matches?0:performance.now()*.00032);
+    }
+    lastField=-Infinity;
+    draw(performance.now(),true);
   }
   function projection(point,ax,ay,az,scale,cx,cy){
     let [x,y,z]=point;
@@ -118,12 +71,23 @@ void main(){
     const scale=Math.min(w,h)*(.30+extra*.04),cx=w*.5,cy=h*.50;
     const palette=palettes[shape]||palettes[0];
     const p=model.p.map(v=>projection(v,.45+t*.29+extra,t*.48+shape*.34+extra,.18+t*.15,scale,cx,cy));
-    ctx.lineWidth=.64;
+    ctx.lineWidth=.7;
+    const groups=[[],[],[],[]];
     for(const [i,j] of model.e){
-      const a=p[i],b=p[j],alpha=.13+Math.max(0,Math.min(.72,((a[2]+b[2])/2+1)*.34));
-      ctx.strokeStyle=rgba(palette,alpha);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+      const a=p[i],b=p[j],z=(a[2]+b[2])*.5;
+      const index=Math.max(0,Math.min(3,Math.floor((z+1.3)*1.6)));
+      groups[index].push(a,b);
     }
-    for(const v of p){if(v[2]<-.5)continue;ctx.fillStyle=rgba(palette,.28+Math.max(0,v[2])*.6);ctx.fillRect(v[0]-.7,v[1]-.7,1.5,1.5)}
+    for(let i=0;i<groups.length;i++){
+      const lines=groups[i];
+      ctx.strokeStyle=rgba(palette,.15+i*.17);
+      ctx.beginPath();
+      for(let j=0;j<lines.length;j+=2){ctx.moveTo(lines[j][0],lines[j][1]);ctx.lineTo(lines[j+1][0],lines[j+1][1]);}
+      ctx.stroke();
+    }
+    ctx.fillStyle=rgba(palette,.72);
+    for(const v of p)if(v[2]>.15)ctx.fillRect(v[0]-.5,v[1]-.5,1,1);
+
   }
   function segment(ctx,a,b,color,alpha,width=1){
     ctx.strokeStyle=rgba(color,alpha);ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
@@ -179,38 +143,58 @@ void main(){
       ctx.fillStyle=rgba(color,.12+.34*Math.pow(.5+.5*Math.sin(t*.4+i),2));ctx.fillRect(x,y,1.2,1.2);
     }
   }
-  function vmScene(ctx,w,h,t,color){
-    const cx=w/2,cy=h*.51,scale=Math.min(w,h)*.25;
-    const project=(v)=>projection(v,.60+Math.sin(t*.16)*.10,.48+Math.sin(t*.20)*.25,-.08,scale,cx,cy);
-    for(let n=-3;n<=3;n++){
-      segment(ctx,project([-3,1,n]),project([3,1,n]),color,.12,.6);
-      segment(ctx,project([n,1,-3]),project([n,1,3]),color,.12,.6);
+  const vmCube=cube(1);
+  const cubeFaces=[
+    [0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]
+  ];
+  function vmBox(ctx,x,y,size,angle,color){
+    const ax=.47+Math.sin(angle*.35)*.11,ay=angle,az=.10;
+    const ca=Math.cos(ax),sa=Math.sin(ax),cb=Math.cos(ay),sb=Math.sin(ay),cc=Math.cos(az),sc=Math.sin(az);
+    const points=vmCube.p.map(([x0,y0,z0])=>{
+      const y1=y0*ca-z0*sa,z1=y0*sa+z0*ca;
+      const x2=x0*cb+z1*sb,z2=-x0*sb+z1*cb;
+      return [x+(x2*cc-y1*sc)*size,y+(x2*sc+y1*cc)*size,z2];
+    });
+    const ordered=cubeFaces.map(face=>({face,depth:face.reduce((sum,i)=>sum+points[i][2],0)/4})).sort((a,b)=>a.depth-b.depth);
+    for(const {face,depth} of ordered){
+      const p=face.map(i=>points[i]);
+      ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.closePath();
+      ctx.fillStyle=rgba(color,.035+Math.max(0,depth)*.10);ctx.fill();
+      ctx.strokeStyle=rgba(color,.22+Math.max(0,depth)*.55);ctx.lineWidth=1.15;ctx.stroke();
     }
-    const nodes=[[-1.25,0,0],[0,0,0],[1.25,0,0],[0,0,-1.25],[0,0,1.25]];
-    const box=cube(.32);
-    const coreColor=[230,216,255];
-    for(let k=0;k<nodes.length;k++){
-      const [x,y,z]=nodes[k],bob=Math.sin(t*.63+k*.8)*.12;
-      const center=[x,y+bob,z],p=box.p.map(v=>project([v[0]+center[0],v[1]+center[1],v[2]+center[2]]));
-      const current=k===0?coreColor:color;
-      for(const [a,b] of box.e){segment(ctx,p[a],p[b],current,.58,1.05);segment(ctx,p[a],p[b],current,.11,3)}
-      const top=project([x,-.35+bob,z]);glow(ctx,top[0],top[1],9,color,.35+.2*Math.sin(t*.7+k));
-      if(k>0){
-        const origin=project([0,.12,0]),dest=project([x,.12,z]);
-        segment(ctx,origin,dest,color,.34,1.2);
-        const f=(t*.13+k*.18)%1;
-        const sx=origin[0]+(dest[0]-origin[0])*f,sy=origin[1]+(dest[1]-origin[1])*f;
-        glow(ctx,sx,sy,6,color,.76);
+    for(const p of points)if(p[2]>.55){ctx.fillStyle=rgba([238,222,255],.85);ctx.fillRect(p[0]-1,p[1]-1,2,2)}
+  }
+  function vmScene(ctx,w,h,t,color){
+    const cx=w/2,cy=h*.49,unit=Math.min(w,h),spread=Math.min(w*.26,h*.57);
+    const nodes=[
+      [cx-spread,cy+Math.sin(t*1.9)*h*.045,unit*.105,-.65-t*1.3],
+      [cx,cy+Math.sin(t*2.1+1.2)*h*.058,unit*.145,.8+t*1.65],
+      [cx+spread,cy+Math.sin(t*1.7+2.2)*h*.045,unit*.105,2.2-t*1.15]
+    ];
+    ctx.save();ctx.globalCompositeOperation="source-over";
+    for(let line=0;line<7;line++){
+      const scale=line/6,base=cy+h*.22+scale*h*.2;
+      segment(ctx,[cx-spread*1.65,base],[cx+spread*1.65,base],color,.075*(1-scale)+.025,.7);
+    }
+    for(let i=-3;i<=3;i++)segment(ctx,[cx+i*spread*.25,cy+h*.21],[cx+i*spread*.55,cy+h*.47],color,.065,.7);
+    for(let i=0;i<2;i++){
+      const a=nodes[i],b=nodes[i+1],y1=a[1]+h*.18,y2=b[1]+h*.18,mid=(a[0]+b[0])/2;
+      const path=[[a[0],y1],[mid,y1],[mid,y2],[b[0],y2]];
+      for(let n=0;n<path.length-1;n++)segment(ctx,path[n],path[n+1],color,.27,1.1);
+      for(let j=0;j<2;j++){
+        const f=(t*.30+j*.5+i*.26)%1,part=Math.min(2,Math.floor(f*3)),v=f*3-part;
+        const p=path[part],q=path[part+1],sx=p[0]+(q[0]-p[0])*v,sy=p[1]+(q[1]-p[1])*v;
+        glow(ctx,sx,sy,5,color,.72);
       }
     }
-    for(let n=0;n<5;n++){
-      const y=cy+(n-2)*h*.13,x=w*.16+(n%2)*8;
-      ctx.fillStyle=rgba(color,.18+.16*Math.sin(t*.4+n));ctx.fillRect(x,y,3,3);segment(ctx,[x+4,y+1.5],[x+16,y+1.5],color,.12,.7);
-      const x2=w-x;ctx.fillStyle=rgba(color,.22);ctx.fillRect(x2,y,2,2);segment(ctx,[x2-12,y+1],[x2-2,y+1],color,.12,.7);
+    for(let i=0;i<nodes.length;i++){
+      const [x,y,size,angle]=nodes[i],accent=i===1?[222,202,255]:color;
+      ellipse(ctx,x,cy+h*.28,size*1.26,size*.30,0,color,.25);
+      glow(ctx,x,cy+h*.28,size*1.3,color,.24);
+      vmBox(ctx,x,y,size,angle,accent);
+      ellipse(ctx,x,y,size*1.58,size*.37,-.5,color,.14,.25+t*.48+i,2.4+t*.48+i,.9);
     }
-    const scan=cy+(Math.sin(t*.45)*.35)*h;
-    const beam=ctx.createLinearGradient(w*.12,0,w*.88,0);beam.addColorStop(0,rgba(color,0));beam.addColorStop(.5,rgba(color,.34));beam.addColorStop(1,rgba(color,0));
-    ctx.strokeStyle=beam;ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(w*.12,scan);ctx.lineTo(w*.88,scan);ctx.stroke();
+    ctx.restore();
   }
   function shieldScene(ctx,w,h,t,color){
     const cx=w/2,cy=h*.5,r=h*.37;
@@ -248,39 +232,28 @@ void main(){
     else shieldScene(ctx,w,h,t,color);
     ctx.restore();
   }
-  function draw(now){
+  function draw(now,force=false){
     const t=reduced.matches?0:now*.00032;
-    if(fx&&fw&&fh){
+    if(fx&&fw&&fh&&(force||now-lastField>=145)){
+      lastField=now;
       fx.clearRect(0,0,fw,fh);
-      const light=fx.createRadialGradient(fw*(.5+px*.28),fh*(.35+py*.2),0,fw*.5,fh*.35,fw*.7);
-      light.addColorStop(0,"#221633");light.addColorStop(.5,"#110d1c");light.addColorStop(1,"#08050e");fx.fillStyle=light;fx.fillRect(0,0,fw,fh);
-      fx.strokeStyle="#c39aff15";fx.lineWidth=1;fx.beginPath();
-      const gap=54,offset=(t*9)%gap;
-      for(let x=-gap+offset;x<fw;x+=gap){fx.moveTo(x,0);fx.lineTo(x,fh)}
-      for(let y=-gap+offset;y<fh;y+=gap){fx.moveTo(0,y);fx.lineTo(fw,y)}
-      fx.stroke();
       for(const [x,y,v,a] of dust){
         const dy=(y*fh+t*(5+v*22))%fh,dx=(x*fw+t*(3+v*8))%fw,col=palettes[Math.floor(a*3)%3];
-        fx.fillStyle=rgba(col,.12+a*.31);fx.fillRect(dx,dy,1+a*1.6,1+a*1.6);
-        if(a>.82){fx.strokeStyle=rgba(col,.15);fx.beginPath();fx.moveTo(dx-5,dy-8);fx.lineTo(dx,dy);fx.stroke()}
+        fx.fillStyle=rgba(col,.13+a*.30);fx.fillRect(dx,dy,1+a*1.3,1+a*1.3);
       }
       for(const [x,y,v,a] of streaks){
         const dx=(x*fw+t*(14+v*22))%fw,dy=(y*fh+t*(12+v*32))%fh,col=palettes[Math.floor(a*3)%3];
-        const len=8+v*25;
-        const tail=fx.createLinearGradient(dx-len,dy-len*.55,dx,dy);
-        tail.addColorStop(0,rgba(col,0));tail.addColorStop(1,rgba(col,.19+a*.18));fx.strokeStyle=tail;fx.lineWidth=.8;
-        fx.beginPath();fx.moveTo(dx-len,dy-len*.55);fx.lineTo(dx,dy);fx.stroke();
+        const len=8+v*15;segment(fx,[dx-len,dy-len*.55],[dx,dy],col,.15+a*.13,.8);
       }
     }
-    if(gl&&shader){gl.uniform2f(uniforms[0],liquid.width,liquid.height);gl.uniform1f(uniforms[1],t);gl.uniform2f(uniforms[2],px,py);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
-    for(const art of arts)drawArt(art,t);
+    for(const art of arts)if(force||!supportsObserver||visible.has(art.canvas))drawArt(art,t);
   }
-  function loop(now){if(!playing)return;if(now-last>32){draw(now);last=now}frame=requestAnimationFrame(loop)}
+  function loop(now){if(!playing)return;if(now-last>=40){draw(now);last=now}frame=requestAnimationFrame(loop)}
   function sync(){
     const next=!reduced.matches&&!document.hidden;
     if(next===playing)return;
     playing=next;
-    if(playing)frame=requestAnimationFrame(loop);else{cancelAnimationFrame(frame);draw(performance.now())}
+    if(playing)frame=requestAnimationFrame(loop);else{cancelAnimationFrame(frame);if(reduced.matches)draw(performance.now(),true)}
   }
   document.getElementById("challenge-grid").addEventListener("pointermove",e=>{
     if(reduced.matches)return;
@@ -292,7 +265,5 @@ void main(){
   window.addEventListener("resize",resize,{passive:true});
   document.addEventListener("visibilitychange",sync);
   reduced.addEventListener("change",sync);
-  liquid.addEventListener("webglcontextlost",e=>{e.preventDefault();shader=null;liquid.classList.remove("ready")});
-  liquid.addEventListener("webglcontextrestored",()=>{initGL();resize()});
-  initGL();refreshArts();draw(0);sync();
+  refreshArts();sync();
 })();
