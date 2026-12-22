@@ -23,11 +23,12 @@ float surface(vec3 p){
  return length(q)-tube+.025*sin(p.x*14.+p.z*7.)*cos(p.y*12.+time);
 }
 vec3 normal(vec3 p){vec2 e=vec2(.002,0.);return normalize(vec3(surface(p+e.xyy)-surface(p-e.xyy),surface(p+e.yxy)-surface(p-e.yxy),surface(p+e.yyx)-surface(p-e.yyx)));}
+float sq(float v){return v*v;}
 float environment(vec3 r){
  float v=.075+.18*max(0.,r.y);
- v+=.90*exp(-pow((r.y+.12+sin(r.x*3.)*.10)*8.,2.));
- v+=.80*exp(-pow((r.x-.64)*5.,2.))*smoothstep(-.55,.22,r.y);
- v+=.9*exp(-pow((r.z+.50)*6.,2.))*smoothstep(-.75,.65,r.x);
+ v+=.90*exp(-sq((r.y+.12+sin(r.x*3.)*.10)*8.));
+ v+=.80*exp(-sq((r.x-.64)*5.))*smoothstep(-.55,.22,r.y);
+ v+=.9*exp(-sq((r.z+.50)*6.))*smoothstep(-.75,.65,r.x);
  v+=.44*pow(.5+.5*sin(13.*r.x+7.*r.y),18.);
  return v;
 }
